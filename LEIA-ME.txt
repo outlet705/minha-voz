@@ -1,0 +1,8 @@
+SITE MINHA VOZ
+Variaveis que voce precisa configurar no servidor (Render):
+  ELEVENLABS_API_KEY  = sua chave do ElevenLabs
+  VOICE_ID            = o ID da sua voz clonada
+  SITE_PASSWORD       = uma senha para so voce usar (opcional, mas recomendado)
+Comando de inicio: node server.js
+Para testar no seu computador (precisa de Node 18+):
+  ELEVENLABS_API_KEY=xxx VOICE_ID=yyy node server.js   e abra http://localhost:3000

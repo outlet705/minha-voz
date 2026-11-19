@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minha Voz</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1b; --muted:#6b6a66; --line:#dcdad3; --accent:#1f5eff; --err:#c4281c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#151515; --card:#1f1f1e; --ink:#f1efe9; --muted:#a09e97; --line:#35342f; --accent:#6b93ff; --err:#ff7a6e; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:32px 16px 64px; }
+  h1 { font-size:1.5rem; margin:0 0 4px; }
+  p.sub { margin:0 0 20px; color:var(--muted); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  textarea { width:100%; min-height:300px; resize:vertical; border:1px solid var(--line); border-radius:10px; padding:12px; font:inherit; background:transparent; color:inherit; }
+  textarea:focus, input:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+  button { font:inherit; font-weight:600; border:0; border-radius:10px; padding:12px 20px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.sec { background:transparent; color:var(--ink); border:1px solid var(--line); font-weight:500; }
+  .count { color:var(--muted); font-size:.9rem; margin-left:auto; }
+  #status { margin-top:12px; color:var(--muted); min-height:1.5em; }
+  #status.err { color:var(--err); }
+  .bar { height:6px; background:var(--line); border-radius:99px; overflow:hidden; margin-top:8px; display:none; }
+  .bar i { display:block; height:100%; width:0; background:var(--accent); transition:width .3s; }
+  #result { display:none; margin-top:16px; }
+  #result audio { width:100%; }
+  a.dl { display:inline-block; margin-top:10px; padding:12px 20px; border-radius:10px; background:var(--accent); color:#fff; text-decoration:none; font-weight:600; }
+  #lock { display:none; margin-bottom:16px; }
+  #lock input { padding:10px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; background:transparent; color:inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Minha Voz</h1>
+  <p class="sub">Cole o texto, clique em converter e baixe o MP3.</p>
+
+  <div id="lock" class="card">
+    <div class="row" style="margin:0">
+      <input id="senha" type="password" placeholder="Senha" autocomplete="current-password">
+    </div>
+  </div>
+
+  <div class="card">
+    <textarea id="texto" placeholder="Cole ou escreva o texto aqui..." autofocus></textarea>
+    <div class="row">
+      <button id="go">Converter em áudio</button>
+      <button id="limpar" class="sec">Limpar</button>
+      <span class="count" id="count">0 caracteres</span>
+    </div>
+    <div class="bar" id="bar"><i id="barfill"></i></div>
+    <div id="status"></div>
+    <div id="result">
+      <audio id="player" controls></audio>
+      <a id="baixar" class="dl" download="minha-voz.mp3">Baixar MP3</a>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const texto = $("texto"), go = $("go"), statusEl = $("status");
+let needsPassword = false, lastUrl = null;
+
+try { $("senha").value = localStorage.getItem("senha") || ""; } catch (e) {}
+
+fetch("/api/config").then(r => r.json()).then(c => {
+  needsPassword = c.needsPassword;
+  if (needsPassword) $("lock").style.display = "block";
+  if (!c.configured) setStatus("Servidor ainda sem chave ou Voice ID configurados.", true);
+}).catch(() => {});
+
+texto.addEventListener("input", () => {
+  $("count").textContent = texto.value.length.toLocaleString("pt-BR") + " caracteres";
+});
+$("limpar").onclick = () => { texto.value = ""; texto.dispatchEvent(new Event("input")); texto.focus(); };
+
+function setStatus(msg, err) { statusEl.textContent = msg; statusEl.className = err ? "err" : ""; }
+
+// Divide em pedaços de até ~2500 caracteres, cortando em final de frase.
+function dividir(t, max = 2500) {
+  const paragrafos = t.replace(/\r/g, "").split(/\n+/).map(s => s.trim()).filter(Boolean);
+  const partes = [];
+  let atual = "";
+  const empurrar = (s) => {
+    if ((atual + " " + s).trim().length > max && atual) { partes.push(atual); atual = s; }
+    else atual = (atual ? atual + " " : "") + s;
+  };
+  for (const p of paragrafos) {
+    if (p.length <= max) { empurrar(p); continue; }
+    const frases = p.match(/[^.!?…]+[.!?…]*\s*/g) || [p];
+    for (let f of frases) {
+      f = f.trim();
+      while (f.length > max) {            // frase gigante: corta em espaço
+        let corte = f.lastIndexOf(" ", max); if (corte < 1) corte = max;
+        empurrar(f.slice(0, corte)); f = f.slice(corte).trim();
+      }
+      if (f) empurrar(f);
+    }
+  }
+  if (atual) partes.push(atual);
+  return partes;
+}
+
+go.onclick = async () => {
+  const t = texto.value.trim();
+  if (!t) { setStatus("Cole um texto primeiro.", true); return; }
+  const senha = $("senha").value;
+  try { localStorage.setItem("senha", senha); } catch (e) {}
+
+  const partes = dividir(t);
+  go.disabled = true; $("result").style.display = "none";
+  $("bar").style.display = "block"; $("barfill").style.width = "0";
+  const blobs = [];
+  try {
+    for (let i = 0; i < partes.length; i++) {
+      setStatus(`Gerando áudio... parte ${i + 1} de ${partes.length}`);
+      const r = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-password": senha },
+        body: JSON.stringify({
+          text: partes[i],
+          previous_text: i > 0 ? partes[i - 1] : undefined,
+          next_text: i < partes.length - 1 ? partes[i + 1] : undefined,
+        }),
+      });
+      if (!r.ok) {
+        let m = "Erro " + r.status;
+        try { m = (await r.json()).error || m; } catch (e) {}
+        throw new Error(m);
+      }
+      blobs.push(await r.blob());
+      $("barfill").style.width = ((i + 1) / partes.length * 100) + "%";
+    }
+    const mp3 = new Blob(blobs, { type: "audio/mpeg" });
+    if (lastUrl) URL.revokeObjectURL(lastUrl);
+    lastUrl = URL.createObjectURL(mp3);
+    $("player").src = lastUrl;
+    $("baixar").href = lastUrl;
+    $("result").style.display = "block";
+    setStatus("Pronto!");
+  } catch (e) {
+    setStatus(e.message, true);
+  } finally {
+    go.disabled = false;
+    setTimeout(() => { $("bar").style.display = "none"; }, 800);
+  }
+};
+</script>
+</body>
+</html>
