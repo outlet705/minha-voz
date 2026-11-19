@@ -4,8 +4,11 @@ const fs = require("fs");
 const path = require("path");
 
 const PORT = process.env.PORT || 3000;
-const API_KEY = process.env.ELEVENLABS_API_KEY;
-const VOICE_ID = process.env.VOICE_ID;
+const limpa = (v) => (v && !/^COLOQUE/i.test(v) ? v : "");
+const API_KEY = limpa(process.env.ELEVENLABS_API_KEY);
+const VOICE_ID = limpa(process.env.VOICE_ID);
+const USE_ELEVEN = !!(API_KEY && VOICE_ID);
+const EDGE_VOICE = process.env.EDGE_VOICE || "pt-BR-AntonioNeural";
 const PASSWORD = process.env.SITE_PASSWORD || "";
 const MODEL = process.env.MODEL_ID || "eleven_multilingual_v2";
 const BASE = process.env.ELEVENLABS_BASE || "https://api.elevenlabs.io";
@@ -32,6 +35,39 @@ function readBody(req) {
   });
 }
 
+// Voz neural gratuita (sem chave). Usado quando o ElevenLabs não está configurado.
+async function callEdge(text) {
+  let lib;
+  try { lib = require("msedge-tts"); }
+  catch (e) {
+    require("child_process").execSync("npm install --no-audit --no-fund msedge-tts@2", { cwd: __dirname, stdio: "inherit" });
+    lib = require("msedge-tts");
+  }
+  const { MsEdgeTTS, OUTPUT_FORMAT } = lib;
+  const limpo = text.replace(/[<>&]/g, " ");
+  for (let tentativa = 1; tentativa <= 3; tentativa++) {
+    try {
+      const tts = new MsEdgeTTS();
+      await tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+      const r = tts.toStream(limpo);
+      const stream = r.audioStream || r;
+      const partes = [];
+      await new Promise((ok, erro) => {
+        stream.on("data", (c) => partes.push(c));
+        stream.on("end", ok);
+        stream.on("close", ok);
+        stream.on("error", erro);
+      });
+      const audio = Buffer.concat(partes);
+      if (!audio.length) throw new Error("áudio vazio");
+      return { ok: true, audio };
+    } catch (e) {
+      if (tentativa === 3) return { ok: false, status: 500, detail: e.message };
+      await new Promise((ok) => setTimeout(ok, 1000 * tentativa));
+    }
+  }
+}
+
 async function callEleven(payload) {
   const url = `${BASE}/v1/text-to-speech/${VOICE_ID}?output_format=mp3_44100_128`;
   for (let tentativa = 1; tentativa <= 3; tentativa++) {
@@ -55,14 +91,11 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, page, "text/html; charset=utf-8");
     }
     if (req.method === "GET" && req.url === "/api/config") {
-      return send(res, 200, { needsPassword: !!PASSWORD, configured: !!(API_KEY && VOICE_ID) });
+      return send(res, 200, { needsPassword: !!PASSWORD, configured: true });
     }
     if (req.method === "POST" && req.url === "/api/tts") {
       if (PASSWORD && req.headers["x-password"] !== PASSWORD) {
         return send(res, 401, { error: "Senha incorreta." });
-      }
-      if (!API_KEY || !VOICE_ID) {
-        return send(res, 500, { error: "Servidor sem ELEVENLABS_API_KEY ou VOICE_ID configurados." });
       }
       const body = JSON.parse(await readBody(req));
       const text = String(body.text || "").trim();
@@ -71,11 +104,11 @@ const server = http.createServer(async (req, res) => {
       const payload = { text, model_id: MODEL };
       if (body.previous_text) payload.previous_text = String(body.previous_text).slice(-1000);
       if (body.next_text) payload.next_text = String(body.next_text).slice(0, 1000);
-      const out = await callEleven(payload);
+      const out = USE_ELEVEN ? await callEleven(payload) : await callEdge(text);
       if (!out.ok) {
         const msg = out.status === 401 ? "Chave do ElevenLabs inválida."
           : out.status === 402 || out.status === 429 ? "Cota do ElevenLabs acabou ou muitas requisições. Tente de novo ou confira seu plano."
-          : `Erro do ElevenLabs (${out.status}): ${out.detail}`;
+          : `Erro ao gerar a voz (${out.status}): ${out.detail}`;
         return send(res, 502, { error: msg });
       }
       return send(res, 200, out.audio, "audio/mpeg");
