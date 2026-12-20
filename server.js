@@ -1,23 +1,81 @@
-// Servidor sem dependências. Precisa de Node 18 ou mais novo.
+// Servidor sem dependências próprias. Precisa de Node 18 ou mais novo.
+// A voz gratuita (Edge neural) vem do pacote msedge-tts, instalado sozinho na partida.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const { exec } = require("child_process");
 
 const PORT = process.env.PORT || 3000;
 const limpa = (v) => (v && !/^COLOQUE/i.test(v) ? v : "");
 const API_KEY = limpa(process.env.ELEVENLABS_API_KEY);
 const VOICE_ID = limpa(process.env.VOICE_ID);
-const USE_ELEVEN = !!(API_KEY && VOICE_ID);
-const EDGE_VOICE = process.env.EDGE_VOICE || "pt-BR-AntonioNeural";
+const MINHA_ATIVA = !!(API_KEY && VOICE_ID); // sua voz clonada no ElevenLabs
 const PASSWORD = process.env.SITE_PASSWORD || "";
 const MODEL = process.env.MODEL_ID || "eleven_multilingual_v2";
 const BASE = process.env.ELEVENLABS_BASE || "https://api.elevenlabs.io";
 const MAX_CHUNK = 5000;
 
+// Vozes extras do ElevenLabs, opcional. Formato: ELEVEN_VOICES="Nando=idAAA;Bruno=idBBB"
+const ELEVEN_EXTRAS = {};
+if (API_KEY && process.env.ELEVEN_VOICES) {
+  for (const par of process.env.ELEVEN_VOICES.split(";")) {
+    const [nome, id] = par.split("=").map((s) => (s || "").trim());
+    if (nome && id) ELEVEN_EXTRAS["eleven:" + nome.toLowerCase().replace(/[^a-z0-9]+/g, "-")] = { label: "ElevenLabs · " + nome, id };
+  }
+}
+
+// Vozes gratuitas. Só existe um homem em português do Brasil (Antônio), então os
+// outros "homens" são o mesmo Antônio com tom (pitch) e velocidade (rate) diferentes.
+const EDGE_BASE = {
+  antonio: "pt-BR-AntonioNeural",
+  francisca: "pt-BR-FranciscaNeural",
+  thalita: "pt-BR-ThalitaMultilingualNeural",
+  duarte: "pt-PT-DuarteNeural",
+  raquel: "pt-PT-RaquelNeural",
+};
+const FALLBACK = { thalita: "francisca", duarte: "antonio", raquel: "francisca" };
+const BR = "Vozes do Brasil";
+const PT = "Portugal";
+const PRESETS = [
+  { key: "narrador", label: "Antônio · narrador de suspense", group: BR, base: "antonio", pitch: -5, rate: -10 },
+  { key: "antonio", label: "Antônio · normal", group: BR, base: "antonio", pitch: 0, rate: 0 },
+  { key: "antonio-jovem", label: "Antônio · jovem", group: BR, base: "antonio", pitch: 6, rate: 3 },
+  { key: "antonio-nervoso", label: "Antônio · agudo e nervoso", group: BR, base: "antonio", pitch: 16, rate: 10 },
+  { key: "antonio-serio", label: "Antônio · sério e formal", group: BR, base: "antonio", pitch: -14, rate: -2 },
+  { key: "antonio-debochado", label: "Antônio · grave e debochado (lento)", group: BR, base: "antonio", pitch: -12, rate: -12 },
+  { key: "antonio-rouco", label: "Antônio · muito grave e rouco (lento)", group: BR, base: "antonio", pitch: -26, rate: -20 },
+  { key: "antonio-idoso", label: "Antônio · idoso e calmo", group: BR, base: "antonio", pitch: -5, rate: -22 },
+  { key: "francisca", label: "Francisca · normal", group: BR, base: "francisca", pitch: 0, rate: 0 },
+  { key: "francisca-cansada", label: "Francisca · adulta e cansada", group: BR, base: "francisca", pitch: -6, rate: -8 },
+  { key: "francisca-fofoca", label: "Francisca · aguda e rápida", group: BR, base: "francisca", pitch: 10, rate: 14 },
+  { key: "thalita", label: "Thalita · normal", group: BR, base: "thalita", pitch: 0, rate: 0 },
+  { key: "thalita-infantil", label: "Thalita · infantil", group: BR, base: "thalita", pitch: 25, rate: 4 },
+  { key: "duarte", label: "Duarte · homem (sotaque de Portugal)", group: PT, base: "duarte", pitch: 0, rate: 0 },
+  { key: "raquel", label: "Raquel · mulher (sotaque de Portugal)", group: PT, base: "raquel", pitch: 0, rate: 0 },
+];
+const PRESET_BY_KEY = Object.fromEntries(PRESETS.map((p) => [p.key, p]));
+
+function listaDeVozes() {
+  const out = [];
+  if (MINHA_ATIVA) out.push({ key: "minha", label: "Minha voz (clonada)", group: "Sua voz" });
+  for (const [key, v] of Object.entries(ELEVEN_EXTRAS)) out.push({ key, label: v.label, group: "ElevenLabs" });
+  for (const p of PRESETS) out.push({ key: p.key, label: p.label, group: p.group });
+  return out;
+}
+
+// Descobre qual voz usar a partir da chave pedida pela página.
+function resolveVoz(key) {
+  if (key === "minha" && MINHA_ATIVA) return { tipo: "eleven", id: VOICE_ID };
+  if (ELEVEN_EXTRAS[key]) return { tipo: "eleven", id: ELEVEN_EXTRAS[key].id };
+  if (PRESET_BY_KEY[key]) return { tipo: "edge", preset: PRESET_BY_KEY[key] };
+  if (!key && MINHA_ATIVA) return { tipo: "eleven", id: VOICE_ID };
+  return { tipo: "edge", preset: PRESET_BY_KEY[key === "minha" ? "narrador" : "antonio"] };
+}
+
 const page = fs.readFileSync(path.join(__dirname, "public", "index.html"));
 
 function send(res, code, body, type = "application/json") {
-  res.writeHead(code, { "Content-Type": type });
+  res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" });
   res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 
@@ -35,41 +93,77 @@ function readBody(req) {
   });
 }
 
-// Voz neural gratuita (sem chave). Usado quando o ElevenLabs não está configurado.
-async function callEdge(text) {
-  let lib;
-  try { lib = require("msedge-tts"); }
-  catch (e) {
-    require("child_process").execSync("npm install --no-audit --no-fund msedge-tts@2", { cwd: __dirname, stdio: "inherit" });
-    lib = require("msedge-tts");
-  }
-  const { MsEdgeTTS, OUTPUT_FORMAT } = lib;
-  const limpo = text.replace(/[<>&]/g, " ");
-  for (let tentativa = 1; tentativa <= 3; tentativa++) {
-    try {
-      const tts = new MsEdgeTTS();
-      await tts.setMetadata(EDGE_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
-      const r = tts.toStream(limpo);
-      const stream = r.audioStream || r;
-      const partes = [];
-      await new Promise((ok, erro) => {
+const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const num = (v, min, max) => Math.max(min, Math.min(max, Math.round(Number(v) || 0)));
+const pct = (n) => (n >= 0 ? "+" : "") + n + "%";
+
+// Instala a biblioteca da voz gratuita já na partida, sem travar o servidor.
+let edgeLib = null;
+const edgeReady = new Promise((resolve) => {
+  try { edgeLib = require("msedge-tts"); return resolve(); } catch (e) { /* instala abaixo */ }
+  exec("npm install --no-audit --no-fund msedge-tts@2", { cwd: __dirname }, (err) => {
+    if (err) console.error("Falha ao instalar msedge-tts:", err.message);
+    try { edgeLib = require("msedge-tts"); } catch (e) { console.error("msedge-tts indisponível:", e.message); }
+    resolve();
+  });
+});
+
+async function umaTentativaEdge(nomeVoz, texto, opcoes) {
+  const { MsEdgeTTS, OUTPUT_FORMAT } = edgeLib;
+  const tts = new MsEdgeTTS();
+  try {
+    await tts.setMetadata(nomeVoz, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+    const r = opcoes ? tts.toStream(texto, opcoes) : tts.toStream(texto);
+    const stream = r.audioStream || r;
+    const partes = [];
+    await Promise.race([
+      new Promise((ok, erro) => {
         stream.on("data", (c) => partes.push(c));
         stream.on("end", ok);
         stream.on("close", ok);
         stream.on("error", erro);
-      });
-      const audio = Buffer.concat(partes);
-      if (!audio.length) throw new Error("áudio vazio");
-      return { ok: true, audio };
-    } catch (e) {
-      if (tentativa === 3) return { ok: false, status: 500, detail: e.message };
-      await new Promise((ok) => setTimeout(ok, 1000 * tentativa));
-    }
+      }),
+      espera(40000).then(() => { throw new Error("tempo esgotado"); }),
+    ]);
+    const audio = Buffer.concat(partes);
+    if (!audio.length) throw new Error("áudio vazio");
+    return audio;
+  } finally {
+    try { tts.close && tts.close(); } catch (e) { /* ignora */ }
   }
 }
 
-async function callEleven(payload) {
-  const url = `${BASE}/v1/text-to-speech/${VOICE_ID}?output_format=mp3_44100_128`;
+async function callEdge(text, preset, mods) {
+  await edgeReady;
+  if (!edgeLib) return { ok: false, status: 500, detail: "biblioteca de voz não instalada" };
+  const texto = text.replace(/&/g, " e ").replace(/[<>]/g, " ");
+  const pitch = num(preset.pitch + mods.pitch, -45, 45);
+  const rate = num(preset.rate + mods.rate, -45, 45);
+  const volume = num(mods.volume, -60, 30);
+  const comTom = pitch || rate || volume
+    ? { pitch: pct(pitch), rate: pct(rate), ...(volume ? { volume: pct(volume) } : {}) }
+    : null;
+  const nomes = [EDGE_BASE[preset.base]];
+  if (FALLBACK[preset.base]) nomes.push(EDGE_BASE[FALLBACK[preset.base]]);
+  let ultimoErro = "";
+  for (const nome of nomes) {
+    // duas tentativas com ajuste de tom/velocidade e uma sem, caso a biblioteca recuse o ajuste
+    const planos = comTom ? [comTom, comTom, null] : [null, null];
+    for (const opcoes of planos) {
+      try {
+        return { ok: true, audio: await umaTentativaEdge(nome, texto, opcoes) };
+      } catch (e) {
+        ultimoErro = e.message;
+        console.error(`edge falhou (${nome}${opcoes ? " com ajuste" : ""}): ${e.message}`);
+        await espera(700);
+      }
+    }
+  }
+  return { ok: false, status: 500, detail: ultimoErro };
+}
+
+async function callEleven(payload, voiceId) {
+  const url = `${BASE}/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`;
   for (let tentativa = 1; tentativa <= 3; tentativa++) {
     const r = await fetch(url, {
       method: "POST",
@@ -78,7 +172,7 @@ async function callEleven(payload) {
     });
     if (r.ok) return { ok: true, audio: Buffer.from(await r.arrayBuffer()) };
     if ((r.status === 429 || r.status >= 500) && tentativa < 3) {
-      await new Promise((ok) => setTimeout(ok, 1500 * tentativa));
+      await espera(1500 * tentativa);
       continue;
     }
     return { ok: false, status: r.status, detail: (await r.text()).slice(0, 400) };
@@ -91,7 +185,10 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, page, "text/html; charset=utf-8");
     }
     if (req.method === "GET" && req.url === "/api/config") {
-      return send(res, 200, { needsPassword: !!PASSWORD, configured: true });
+      return send(res, 200, { needsPassword: !!PASSWORD, configured: true, minhaVoz: MINHA_ATIVA });
+    }
+    if (req.method === "GET" && req.url === "/api/voices") {
+      return send(res, 200, { voices: listaDeVozes() });
     }
     if (req.method === "POST" && req.url === "/api/tts") {
       if (PASSWORD && req.headers["x-password"] !== PASSWORD) {
@@ -101,10 +198,17 @@ const server = http.createServer(async (req, res) => {
       const text = String(body.text || "").trim();
       if (!text) return send(res, 400, { error: "Texto vazio." });
       if (text.length > MAX_CHUNK) return send(res, 400, { error: "Pedaço de texto grande demais." });
-      const payload = { text, model_id: MODEL };
-      if (body.previous_text) payload.previous_text = String(body.previous_text).slice(-1000);
-      if (body.next_text) payload.next_text = String(body.next_text).slice(0, 1000);
-      const out = USE_ELEVEN ? await callEleven(payload) : await callEdge(text);
+      const voz = resolveVoz(String(body.voice || ""));
+      const mods = { rate: num(body.rate, -40, 40), pitch: num(body.pitch, -40, 40), volume: num(body.volume, -60, 30) };
+      let out;
+      if (voz.tipo === "eleven") {
+        const payload = { text, model_id: MODEL };
+        if (body.previous_text) payload.previous_text = String(body.previous_text).slice(-1000);
+        if (body.next_text) payload.next_text = String(body.next_text).slice(0, 1000);
+        out = await callEleven(payload, voz.id);
+      } else {
+        out = await callEdge(text, voz.preset, mods);
+      }
       if (!out.ok) {
         const msg = out.status === 401 ? "Chave do ElevenLabs inválida."
           : out.status === 402 || out.status === 429 ? "Cota do ElevenLabs acabou ou muitas requisições. Tente de novo ou confira seu plano."
