@@ -33,7 +33,10 @@ const EDGE_BASE = {
   duarte: "pt-PT-DuarteNeural",
   raquel: "pt-PT-RaquelNeural",
 };
-const FALLBACK = { thalita: "francisca", duarte: "antonio", raquel: "francisca" };
+const FALLBACK = { antonio: "duarte", thalita: "francisca", duarte: "antonio", raquel: "francisca" };
+// Vozes que falharam há pouco (a Microsoft às vezes derruba uma voz específica): pula direto para a reserva.
+const vozRuim = {};
+const RUIM_MS = 5 * 60 * 1000;
 const BR = "Vozes do Brasil";
 const PT = "Portugal";
 const PRESETS = [
@@ -146,21 +149,28 @@ async function callEdge(text, preset, mods) {
   const comTom = pitch || rate || volume
     ? { pitch: pct(pitch), rate: pct(rate), ...(volume ? { volume: pct(volume) } : {}) }
     : null;
-  const nomes = [EDGE_BASE[preset.base]];
-  if (FALLBACK[preset.base]) nomes.push(EDGE_BASE[FALLBACK[preset.base]]);
+  let bases = [preset.base];
+  if (FALLBACK[preset.base]) bases.push(FALLBACK[preset.base]);
+  const sadia = bases.filter((b) => !(vozRuim[b] && Date.now() - vozRuim[b] < RUIM_MS));
+  if (sadia.length) bases = sadia;
   let ultimoErro = "";
-  for (const nome of nomes) {
-    // duas tentativas com ajuste de tom/velocidade e uma sem, caso a biblioteca recuse o ajuste
-    const planos = comTom ? [comTom, comTom, null] : [null, null];
+  for (let k = 0; k < bases.length; k++) {
+    const nome = EDGE_BASE[bases[k]];
+    const ultima = k === bases.length - 1;
+    // com reserva disponível, desiste mais cedo da voz principal
+    const planos = comTom ? (ultima ? [comTom, comTom, null] : [comTom, null]) : (ultima ? [null, null] : [null]);
     for (const opcoes of planos) {
       try {
-        return { ok: true, audio: await umaTentativaEdge(nome, texto, opcoes) };
+        const audio = await umaTentativaEdge(nome, texto, opcoes);
+        delete vozRuim[bases[k]];
+        return { ok: true, audio };
       } catch (e) {
         ultimoErro = e.message;
         console.error(`edge falhou (${nome}${opcoes ? " com ajuste" : ""}): ${e.message}`);
-        await espera(700);
+        await espera(500);
       }
     }
+    vozRuim[bases[k]] = Date.now();
   }
   return { ok: false, status: 500, detail: ultimoErro };
 }
@@ -262,23 +272,3 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => console.log("Rodando na porta " + PORT));
-
-// ---- Autoteste de diagnóstico (só escreve no log; não afeta o site) ----
-(async () => {
-  try {
-    await edgeReady;
-    if (!edgeLib) return;
-    const casos = [
-      ["pt-BR-AntonioNeural", null, "Olá, eu sou Narrador. Essa é a minha voz no roteiro."],
-      ["pt-BR-AntonioNeural", { pitch: "-4%", rate: "-8%" }, "Olá, eu sou Narrador. Essa é a minha voz no roteiro."],
-      ["pt-BR-AntonioNeural", { pitch: "+11%", rate: "+9%" }, "Quem foi? Eu não sei... Foi o boticário!"],
-      ["pt-BR-ThalitaMultilingualNeural", { pitch: "+3%", rate: "+7%" }, "Pão quentinho, saindo agora."],
-      ["pt-PT-DuarteNeural", { pitch: "-5%", rate: "-7%" }, "Boa tarde, em que posso ajudar?"],
-      ["pt-BR-FranciscaNeural", { pitch: "-5%", rate: "-8%", volume: "-35%" }, "Vamos conversar baixinho."],
-    ];
-    for (const [voz, op, txt] of casos) {
-      try { const a = await umaTentativaEdge(voz, txt, op); console.log(`SELFTEST ok ${voz} ${JSON.stringify(op)}: ${a.length} bytes`); }
-      catch (e) { console.log(`SELFTEST ERRO ${voz} ${JSON.stringify(op)}: ${e && e.message}`); }
-    }
-  } catch (e) { console.log("SELFTEST falhou:", e && e.message); }
-})();
