@@ -262,3 +262,39 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => console.log("Rodando na porta " + PORT));
+
+// ---- Autoteste de diagnóstico (só escreve no log; não afeta o site) ----
+(async () => {
+  try {
+    await edgeReady;
+    if (!edgeLib) return console.log("SELFTEST sem biblioteca");
+    const { MsEdgeTTS, OUTPUT_FORMAT } = edgeLib;
+    let ver = "?"; try { ver = require("msedge-tts/package.json").version; } catch (e) {}
+    console.log(`SELFTEST node=${process.version} msedge-tts=${ver} formatos=${Object.keys(OUTPUT_FORMAT).filter((k) => /MP3/.test(k)).join(",")}`);
+    try {
+      const t = new MsEdgeTTS(); const vs = await t.getVoices();
+      console.log("SELFTEST getVoices ok:", vs.length);
+    } catch (e) { console.log("SELFTEST getVoices erro:", e && e.message); }
+    for (const fmt of Object.keys(OUTPUT_FORMAT).filter((k) => /MP3|OPUS/.test(k)).slice(0, 8)) {
+      const tts = new MsEdgeTTS();
+      try {
+        await tts.setMetadata("pt-BR-AntonioNeural", OUTPUT_FORMAT[fmt]);
+        const r = tts.toStream("Teste de voz.");
+        const s = r.audioStream || r; let n = 0;
+        await Promise.race([new Promise((ok, er) => { s.on("data", (c) => (n += c.length)); s.on("end", ok); s.on("close", ok); s.on("error", er); }), espera(15000).then(() => { throw new Error("tempo"); })]);
+        console.log(`SELFTEST ${fmt}: ${n} bytes`);
+      } catch (e) { console.log(`SELFTEST ${fmt}: ERRO ${e && e.message}`); }
+      try { tts.close && tts.close(); } catch (e) {}
+    }
+    // biblioteca alternativa
+    await new Promise((ok) => exec("npm install --no-audit --no-fund edge-tts-universal", { cwd: __dirname }, (err) => { if (err) console.log("SELFTEST instalar alt erro:", err.message); ok(); }));
+    try {
+      const alt = require("edge-tts-universal");
+      console.log("SELFTEST alt exports:", Object.keys(alt).join(","));
+      const tts = new alt.EdgeTTS("Teste de voz.", "pt-BR-AntonioNeural");
+      const res = await Promise.race([tts.synthesize(), espera(20000).then(() => { throw new Error("tempo"); })]);
+      const buf = Buffer.from(await res.audio.arrayBuffer());
+      console.log("SELFTEST alt synth bytes:", buf.length);
+    } catch (e) { console.log("SELFTEST alt erro:", e && e.message); }
+  } catch (e) { console.log("SELFTEST falhou:", e && e.message); }
+})();
