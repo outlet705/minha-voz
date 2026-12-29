@@ -23,6 +23,7 @@
   textarea { width:100%; min-height:300px; resize:vertical; padding:12px; }
   textarea:focus, input:focus, select:focus { outline:2px solid var(--accent); outline-offset:1px; }
   .cast { display:flex; flex-direction:column; gap:8px; }
+  .char .nota { grid-column:1 / -1; font-size:.85em; opacity:.85; order:5; }
   .char { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto auto; gap:8px; align-items:center; }
   @media (max-width:620px) {
     .char { grid-template-columns:minmax(0,1fr) auto auto; }
@@ -66,7 +67,7 @@
       </div>
     </div>
     <div id="cast" class="cast"></div>
-    <p class="hint">Aperte ▶ para ouvir cada voz. Só existe um homem de voz gratuita em português do Brasil (o Antônio), então os personagens masculinos usam o mesmo Antônio com tom e velocidade diferentes. Vozes realmente diferentes para cada um exigem o ElevenLabs.</p>
+    <p class="hint">Aperte ▶ para ouvir cada voz. Só existe um homem de voz gratuita em português do Brasil (o Antônio), então os personagens masculinos usam o mesmo Antônio com tom e velocidade diferentes. Cada fala é lida frase por frase, com a entonação da pontuação (? ! ...). Vozes realmente diferentes para cada um exigem o ElevenLabs.</p>
   </section>
 
   <section class="card" aria-labelledby="t-roteiro">
@@ -115,8 +116,14 @@ const ELENCO = [
   { name: "Seu Marcos", aliases: ["marcos", "professor marcos"], voice: ["antonio-idoso"] },
   { name: "Dona Neide", aliases: ["neide", "vizinha"], voice: ["francisca-fofoca"] },
   { name: "Dr. Renato", aliases: ["renato", "doutor renato", "advogado"], voice: ["antonio"] },
+  { name: "Quitandeira", aliases: ["a quitandeira", "vendedora de pao", "padeira"], voice: ["thalita-vendedora", "thalita"],
+    nota: "Vendedora de pão, simpática e falante. Tem farinha nas mãos: é pista falsa, a farinha é só do ofício dela." },
+  { name: "Tropeiro", aliases: ["o tropeiro", "viajante"], voice: ["antonio-viajante", "antonio-debochado"],
+    nota: "Viajante que chegou da estrada, rústico e cansado. Tem lama nas botas: é pista falsa, a lama é da viagem." },
+  { name: "Boticário", aliases: ["boticario", "o boticario", "dono da botica", "farmaceutico"], voice: ["duarte-calmo", "duarte", "antonio-serio"],
+    nota: "Dono da botica, o farmacêutico da época. Calmo e educado. Tem o dedo vermelho de cera, igual ao selo da bolsa. É o culpado, mas a resposta só sai no próximo vídeo." },
 ];
-const ORDEM_NOVOS = ["antonio", "francisca", "thalita", "antonio-nervoso", "francisca-cansada", "antonio-debochado",
+const ORDEM_NOVOS = ["antonio", "thalita-vendedora", "antonio-viajante", "duarte-calmo", "francisca", "thalita", "antonio-nervoso", "francisca-cansada", "antonio-debochado",
   "antonio-serio", "antonio-idoso", "antonio-rouco", "francisca-fofoca", "thalita-infantil", "antonio-jovem"];
 
 const MODS = {
@@ -128,13 +135,19 @@ const MODS = {
 const temVoz = (k) => voices.some((v) => v.key === k);
 const escolheVoz = (prefs) => prefs.find(temVoz) || (temVoz("antonio") ? "antonio" : (voices[0] && voices[0].key) || "antonio");
 
-function elencoPadrao() { return ELENCO.map((c) => ({ name: c.name, aliases: c.aliases.slice(), voice: escolheVoz(c.voice) })); }
-function salvar() { try { localStorage.setItem("elenco-v1", JSON.stringify(cast)); } catch (e) {} }
+function elencoPadrao() { return ELENCO.map((c) => ({ name: c.name, aliases: c.aliases.slice(), voice: escolheVoz(c.voice), nota: c.nota || "" })); }
+function salvar() { try { localStorage.setItem("elenco-v2", JSON.stringify(cast)); } catch (e) {} }
 function carregar() {
   try {
-    const bruto = JSON.parse(localStorage.getItem("elenco-v1") || "null");
+    const bruto = JSON.parse(localStorage.getItem("elenco-v2") || localStorage.getItem("elenco-v1") || "null");
     if (Array.isArray(bruto) && bruto.length) {
-      return bruto.map((c) => ({ name: String(c.name || ""), aliases: Array.isArray(c.aliases) ? c.aliases : [], voice: temVoz(c.voice) ? c.voice : escolheVoz(["antonio"]) }));
+      const lista = bruto.map((c) => ({ name: String(c.name || ""), aliases: Array.isArray(c.aliases) ? c.aliases : [], voice: temVoz(c.voice) ? c.voice : escolheVoz(["antonio"]), nota: String(c.nota || "") }));
+      // personagens novos do elenco original entram sozinhos; os já editados ficam como estão
+      for (const o of elencoPadrao()) {
+        const ja = lista.find((c) => norm(c.name) === norm(o.name));
+        if (!ja) lista.push(o); else if (!ja.nota && o.nota) ja.nota = o.nota;
+      }
+      return lista;
     }
   } catch (e) {}
   return elencoPadrao();
@@ -167,7 +180,9 @@ function renderCast() {
     play.onclick = () => ouvir(c, play);
     const del = document.createElement("button"); del.type = "button"; del.className = "sec ico"; del.textContent = "×"; del.title = "Remover personagem"; del.setAttribute("aria-label", "Remover " + (c.name || "personagem"));
     del.onclick = () => { cast.splice(i, 1); salvar(); renderCast(); atualizaContagem(); };
-    row.append(nome, sel, play, del);
+    const nota = document.createElement("input"); nota.className = "nota"; nota.value = c.nota || ""; nota.placeholder = "Personalidade / observações (opcional)"; nota.setAttribute("aria-label", "Personalidade de " + (c.name || "personagem"));
+    nota.oninput = () => { c.nota = nota.value; salvar(); };
+    row.append(nome, sel, play, del, nota);
     box.appendChild(row);
   });
 }
@@ -200,7 +215,7 @@ function lerRoteiro(bruto, adicionar) {
       if (i < 0 && pareceNome(m[1])) {
         const nome = m[1].trim();
         i = cast.length;
-        if (adicionar) { cast.push({ name: nome, aliases: [], voice: vozNova() }); }
+        if (adicionar) { cast.push({ name: nome, aliases: [], voice: vozNova(), nota: "" }); }
         if (!novos.includes(nome)) novos.push(nome);
       }
       if (i >= 0) {
@@ -319,7 +334,7 @@ go.onclick = async () => {
 };
 
 $("addChar").onclick = () => {
-  cast.push({ name: "", aliases: [], voice: vozNova() });
+  cast.push({ name: "", aliases: [], voice: vozNova(), nota: "" });
   salvar(); renderCast();
   const nomes = document.querySelectorAll("#cast .char input"); nomes[nomes.length - 1].focus();
 };

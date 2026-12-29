@@ -37,20 +37,23 @@ const FALLBACK = { thalita: "francisca", duarte: "antonio", raquel: "francisca" 
 const BR = "Vozes do Brasil";
 const PT = "Portugal";
 const PRESETS = [
-  { key: "narrador", label: "Antônio · narrador de suspense", group: BR, base: "antonio", pitch: -5, rate: -10 },
+  { key: "narrador", label: "Antônio · narrador de suspense", group: BR, base: "antonio", pitch: -4, rate: -8 },
   { key: "antonio", label: "Antônio · normal", group: BR, base: "antonio", pitch: 0, rate: 0 },
-  { key: "antonio-jovem", label: "Antônio · jovem", group: BR, base: "antonio", pitch: 6, rate: 3 },
-  { key: "antonio-nervoso", label: "Antônio · agudo e nervoso", group: BR, base: "antonio", pitch: 16, rate: 10 },
-  { key: "antonio-serio", label: "Antônio · sério e formal", group: BR, base: "antonio", pitch: -14, rate: -2 },
-  { key: "antonio-debochado", label: "Antônio · grave e debochado (lento)", group: BR, base: "antonio", pitch: -12, rate: -12 },
-  { key: "antonio-rouco", label: "Antônio · muito grave e rouco (lento)", group: BR, base: "antonio", pitch: -26, rate: -20 },
-  { key: "antonio-idoso", label: "Antônio · idoso e calmo", group: BR, base: "antonio", pitch: -5, rate: -22 },
+  { key: "antonio-jovem", label: "Antônio · jovem", group: BR, base: "antonio", pitch: 5, rate: 4 },
+  { key: "antonio-nervoso", label: "Antônio · agudo e nervoso", group: BR, base: "antonio", pitch: 11, rate: 9 },
+  { key: "antonio-serio", label: "Antônio · sério e formal", group: BR, base: "antonio", pitch: -9, rate: -3 },
+  { key: "antonio-debochado", label: "Antônio · grave e debochado (lento)", group: BR, base: "antonio", pitch: -9, rate: -10 },
+  { key: "antonio-rouco", label: "Antônio · muito grave e rouco (lento)", group: BR, base: "antonio", pitch: -17, rate: -14 },
+  { key: "antonio-idoso", label: "Antônio · idoso e calmo", group: BR, base: "antonio", pitch: -4, rate: -16 },
+  { key: "antonio-viajante", label: "Antônio · viajante cansado e rústico", group: BR, base: "antonio", pitch: -11, rate: -7 },
   { key: "francisca", label: "Francisca · normal", group: BR, base: "francisca", pitch: 0, rate: 0 },
-  { key: "francisca-cansada", label: "Francisca · adulta e cansada", group: BR, base: "francisca", pitch: -6, rate: -8 },
-  { key: "francisca-fofoca", label: "Francisca · aguda e rápida", group: BR, base: "francisca", pitch: 10, rate: 14 },
+  { key: "francisca-cansada", label: "Francisca · adulta e cansada", group: BR, base: "francisca", pitch: -5, rate: -8 },
+  { key: "francisca-fofoca", label: "Francisca · aguda e rápida", group: BR, base: "francisca", pitch: 8, rate: 12 },
   { key: "thalita", label: "Thalita · normal", group: BR, base: "thalita", pitch: 0, rate: 0 },
-  { key: "thalita-infantil", label: "Thalita · infantil", group: BR, base: "thalita", pitch: 25, rate: 4 },
+  { key: "thalita-vendedora", label: "Thalita · vendedora animada e simpática", group: BR, base: "thalita", pitch: 3, rate: 7 },
+  { key: "thalita-infantil", label: "Thalita · infantil", group: BR, base: "thalita", pitch: 19, rate: 4 },
   { key: "duarte", label: "Duarte · homem (sotaque de Portugal)", group: PT, base: "duarte", pitch: 0, rate: 0 },
+  { key: "duarte-calmo", label: "Duarte · calmo e calculista (Portugal)", group: PT, base: "duarte", pitch: -5, rate: -7 },
   { key: "raquel", label: "Raquel · mulher (sotaque de Portugal)", group: PT, base: "raquel", pitch: 0, rate: 0 },
 ];
 const PRESET_BY_KEY = Object.fromEntries(PRESETS.map((p) => [p.key, p]));
@@ -162,6 +165,41 @@ async function callEdge(text, preset, mods) {
   return { ok: false, status: 500, detail: ultimoErro };
 }
 
+// Voz mais natural: lê frase por frase, cada uma com entonação própria
+// (pergunta sobe o tom, exclamação acelera, reticências desaceleram) e uma
+// variação pequena e repetível, para a fala não soar monótona nem "de robô".
+function fraseAFrase(texto) {
+  const frases = (texto.match(/[^.!?…]+(?:\.\.\.|[.!?…])*\s*/g) || [texto]).map((f) => f.trim()).filter(Boolean);
+  const grupos = [];
+  for (const f of frases) {
+    const ult = grupos[grupos.length - 1];
+    if (ult && (ult.length < 28 || f.length < 18) && ult.length + f.length < 220) grupos[grupos.length - 1] = ult + " " + f;
+    else grupos.push(f);
+  }
+  return grupos.slice(0, 12).length === grupos.length ? grupos : [texto];
+}
+function entonacao(frase, i) {
+  const fim = frase.trim().slice(-3);
+  let p = 0, r = 0;
+  if (/\?$/.test(fim)) { p += 4; }
+  else if (/!$/.test(fim)) { p += 2; r += 5; }
+  else if (/(\.\.\.|…)$/.test(fim)) { p -= 3; r -= 8; }
+  const v = [0, 1.5, -1, 2, -1.5, 1][i % 6];
+  return { dp: p + v, dr: r + (i % 2 ? 1.5 : -1) };
+}
+async function callEdgeNatural(texto, preset, mods) {
+  const partes = fraseAFrase(texto);
+  if (partes.length < 2) return callEdge(texto, preset, mods);
+  const audios = [];
+  for (let i = 0; i < partes.length; i++) {
+    const e = entonacao(partes[i], i);
+    const r = await callEdge(partes[i], preset, { ...mods, pitch: mods.pitch + Math.round(e.dp), rate: mods.rate + Math.round(e.dr) });
+    if (!r.ok) return callEdge(texto, preset, mods); // plano B: tudo de uma vez
+    audios.push(r.audio);
+  }
+  return { ok: true, audio: Buffer.concat(audios) };
+}
+
 async function callEleven(payload, voiceId) {
   const url = `${BASE}/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`;
   for (let tentativa = 1; tentativa <= 3; tentativa++) {
@@ -207,7 +245,7 @@ const server = http.createServer(async (req, res) => {
         if (body.next_text) payload.next_text = String(body.next_text).slice(0, 1000);
         out = await callEleven(payload, voz.id);
       } else {
-        out = await callEdge(text, voz.preset, mods);
+        out = await callEdgeNatural(text, voz.preset, mods);
       }
       if (!out.ok) {
         const msg = out.status === 401 ? "Chave do ElevenLabs inválida."
