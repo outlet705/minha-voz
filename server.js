@@ -104,7 +104,7 @@ const pct = (n) => (n >= 0 ? "+" : "") + n + "%";
 let edgeLib = null;
 const edgeReady = new Promise((resolve) => {
   try { edgeLib = require("msedge-tts"); return resolve(); } catch (e) { /* instala abaixo */ }
-  exec("npm install --no-audit --no-fund msedge-tts@2", { cwd: __dirname }, (err) => {
+  exec("npm install --no-audit --no-fund msedge-tts@2.1.1", { cwd: __dirname }, (err) => {
     if (err) console.error("Falha ao instalar msedge-tts:", err.message);
     try { edgeLib = require("msedge-tts"); } catch (e) { console.error("msedge-tts indisponível:", e.message); }
     resolve();
