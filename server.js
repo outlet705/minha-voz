@@ -24,40 +24,46 @@ if (API_KEY && process.env.ELEVEN_VOICES) {
   }
 }
 
-// Vozes gratuitas. Só existe um homem em português do Brasil (Antônio), então os
-// outros "homens" são o mesmo Antônio com tom (pitch) e velocidade (rate) diferentes.
+// Vozes gratuitas da Microsoft, todas em inglês. Cada "base" é uma voz diferente de verdade;
+// os presets mudam só tom (pitch) e velocidade (rate) em cima dela.
 const EDGE_BASE = {
-  antonio: "pt-BR-AntonioNeural",
-  francisca: "pt-BR-FranciscaNeural",
-  thalita: "pt-BR-ThalitaMultilingualNeural",
-  duarte: "pt-PT-DuarteNeural",
-  raquel: "pt-PT-RaquelNeural",
+  christopher: "en-US-ChristopherNeural", guy: "en-US-GuyNeural", eric: "en-US-EricNeural", roger: "en-US-RogerNeural",
+  steffan: "en-US-SteffanNeural", brian: "en-US-BrianNeural", william: "en-AU-WilliamNeural",
+  ryan: "en-GB-RyanNeural", thomas: "en-GB-ThomasNeural",
+  jenny: "en-US-JennyNeural", aria: "en-US-AriaNeural", michelle: "en-US-MichelleNeural", ana: "en-US-AnaNeural",
+  libby: "en-GB-LibbyNeural", sonia: "en-GB-SoniaNeural",
 };
-const FALLBACK = { antonio: "duarte", thalita: "francisca", duarte: "antonio", raquel: "francisca" };
-// Vozes que falharam há pouco (a Microsoft às vezes derruba uma voz específica): pula direto para a reserva.
+// Reserva quando uma voz falha (a Microsoft às vezes derruba uma voz específica).
+const FALLBACK = {
+  christopher: "guy", guy: "christopher", eric: "guy", roger: "christopher", steffan: "guy", brian: "guy", william: "guy",
+  ryan: "christopher", thomas: "christopher",
+  jenny: "aria", aria: "jenny", michelle: "jenny", ana: "jenny", libby: "jenny", sonia: "jenny",
+};
+// Vozes que falharam há pouco: pula direto para a reserva.
 const vozRuim = {};
 const RUIM_MS = 5 * 60 * 1000;
-const BR = "Vozes do Brasil";
-const PT = "Portugal";
+const H = "Vozes masculinas (inglês)";
+const M = "Vozes femininas e infantil (inglês)";
 const PRESETS = [
-  { key: "narrador", label: "Antônio · narrador de suspense", group: BR, base: "antonio", pitch: -4, rate: -8 },
-  { key: "antonio", label: "Antônio · normal", group: BR, base: "antonio", pitch: 0, rate: 0 },
-  { key: "antonio-jovem", label: "Antônio · jovem", group: BR, base: "antonio", pitch: 5, rate: 4 },
-  { key: "antonio-nervoso", label: "Antônio · agudo e nervoso", group: BR, base: "antonio", pitch: 11, rate: 9 },
-  { key: "antonio-serio", label: "Antônio · sério e formal", group: BR, base: "antonio", pitch: -9, rate: -3 },
-  { key: "antonio-debochado", label: "Antônio · grave e debochado (lento)", group: BR, base: "antonio", pitch: -9, rate: -10 },
-  { key: "antonio-rouco", label: "Antônio · muito grave e rouco (lento)", group: BR, base: "antonio", pitch: -17, rate: -14 },
-  { key: "antonio-idoso", label: "Antônio · idoso e calmo", group: BR, base: "antonio", pitch: -4, rate: -16 },
-  { key: "antonio-viajante", label: "Antônio · viajante cansado e rústico", group: BR, base: "antonio", pitch: -11, rate: -7 },
-  { key: "francisca", label: "Francisca · normal", group: BR, base: "francisca", pitch: 0, rate: 0 },
-  { key: "francisca-cansada", label: "Francisca · adulta e cansada", group: BR, base: "francisca", pitch: -5, rate: -8 },
-  { key: "francisca-fofoca", label: "Francisca · aguda e rápida", group: BR, base: "francisca", pitch: 8, rate: 12 },
-  { key: "thalita", label: "Thalita · normal", group: BR, base: "thalita", pitch: 0, rate: 0 },
-  { key: "thalita-vendedora", label: "Thalita · vendedora animada e simpática", group: BR, base: "thalita", pitch: 3, rate: 7 },
-  { key: "thalita-infantil", label: "Thalita · infantil", group: BR, base: "thalita", pitch: 19, rate: 4 },
-  { key: "duarte", label: "Duarte · homem (sotaque de Portugal)", group: PT, base: "duarte", pitch: 0, rate: 0 },
-  { key: "duarte-calmo", label: "Duarte · calmo e calculista (Portugal)", group: PT, base: "duarte", pitch: -5, rate: -7 },
-  { key: "raquel", label: "Raquel · mulher (sotaque de Portugal)", group: PT, base: "raquel", pitch: 0, rate: 0 },
+  { key: "narrador", label: "Christopher · narrador grave", group: H, base: "christopher", pitch: -3, rate: -8 },
+  { key: "christopher", label: "Christopher · normal", group: H, base: "christopher", pitch: 0, rate: 0 },
+  { key: "guy", label: "Guy · normal", group: H, base: "guy", pitch: 0, rate: 0 },
+  { key: "guy-jovem", label: "Guy · jovem e animado", group: H, base: "guy", pitch: 4, rate: 5 },
+  { key: "eric-nervoso", label: "Eric · agudo e nervoso", group: H, base: "eric", pitch: 6, rate: 9 },
+  { key: "brian", label: "Brian · normal", group: H, base: "brian", pitch: 0, rate: 0 },
+  { key: "william-debochado", label: "William · australiano, debochado e lento", group: H, base: "william", pitch: -3, rate: -8 },
+  { key: "roger-rouco", label: "Roger · muito grave e rouco", group: H, base: "roger", pitch: -10, rate: -10 },
+  { key: "thomas-serio", label: "Thomas · britânico, sério e formal", group: H, base: "thomas", pitch: -5, rate: -3 },
+  { key: "ryan-idoso", label: "Ryan · britânico, idoso e calmo", group: H, base: "ryan", pitch: -6, rate: -14 },
+  { key: "ryan-calmo", label: "Ryan · britânico, calmo e calculista", group: H, base: "ryan", pitch: -3, rate: -6 },
+  { key: "steffan-viajante", label: "Steffan · viajante cansado e rústico", group: H, base: "steffan", pitch: -7, rate: -7 },
+  { key: "jenny", label: "Jenny · normal", group: M, base: "jenny", pitch: 0, rate: 0 },
+  { key: "jenny-cansada", label: "Jenny · adulta e cansada", group: M, base: "jenny", pitch: -4, rate: -8 },
+  { key: "aria-fofoca", label: "Aria · aguda, rápida e fofoqueira", group: M, base: "aria", pitch: 6, rate: 11 },
+  { key: "libby-vendedora", label: "Libby · vendedora animada e simpática", group: M, base: "libby", pitch: 2, rate: 7 },
+  { key: "michelle", label: "Michelle · normal", group: M, base: "michelle", pitch: 0, rate: 0 },
+  { key: "sonia", label: "Sonia · britânica, elegante", group: M, base: "sonia", pitch: 0, rate: 0 },
+  { key: "ana-infantil", label: "Ana · criança", group: M, base: "ana", pitch: 0, rate: 0 },
 ];
 const PRESET_BY_KEY = Object.fromEntries(PRESETS.map((p) => [p.key, p]));
 
@@ -75,7 +81,7 @@ function resolveVoz(key) {
   if (ELEVEN_EXTRAS[key]) return { tipo: "eleven", id: ELEVEN_EXTRAS[key].id };
   if (PRESET_BY_KEY[key]) return { tipo: "edge", preset: PRESET_BY_KEY[key] };
   if (!key && MINHA_ATIVA) return { tipo: "eleven", id: VOICE_ID };
-  return { tipo: "edge", preset: PRESET_BY_KEY[key === "minha" ? "narrador" : "antonio"] };
+  return { tipo: "edge", preset: PRESET_BY_KEY[key === "minha" ? "narrador" : "guy"] };
 }
 
 const page = fs.readFileSync(path.join(__dirname, "public", "index.html"));
@@ -272,3 +278,15 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => console.log("Rodando na porta " + PORT));
+
+// Confere no log se todas as vozes configuradas existem no serviço.
+(async () => {
+  try {
+    await edgeReady;
+    if (!edgeLib) return;
+    const lista = await new edgeLib.MsEdgeTTS().getVoices();
+    const nomes = new Set(lista.map((v) => v.ShortName || v.Name));
+    const faltam = Object.entries(EDGE_BASE).filter(([, n]) => !nomes.has(n)).map(([k, n]) => n);
+    console.log(faltam.length ? "VOZES AUSENTES: " + faltam.join(", ") : "Todas as vozes existem (" + Object.keys(EDGE_BASE).length + ")");
+  } catch (e) { console.log("conferência de vozes falhou:", e && e.message); }
+})();

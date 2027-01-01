@@ -67,7 +67,7 @@
       </div>
     </div>
     <div id="cast" class="cast"></div>
-    <p class="hint">Aperte ▶ para ouvir cada voz. Só existe um homem de voz gratuita em português do Brasil (o Antônio), então os personagens masculinos usam o mesmo Antônio com tom e velocidade diferentes. Cada fala é lida frase por frase, com a entonação da pontuação (? ! ...). Vozes realmente diferentes para cada um exigem o ElevenLabs.</p>
+    <p class="hint">Aperte ▶ para ouvir cada voz. Todas as vozes são em <b>inglês</b>, então escreva o roteiro em inglês (o texto em português fica com sotaque estranho). Cada fala é lida frase por frase, com a entonação da pontuação (? ! ...). Para sua voz clonada, use o ElevenLabs.</p>
   </section>
 
   <section class="card" aria-labelledby="t-roteiro">
@@ -78,10 +78,10 @@
         <button id="limpar" class="sec" type="button">Limpar</button>
       </div>
     </div>
-    <textarea id="texto" placeholder="Narrador: Dia 14. Ninguém sabia o que vinha pela frente.
-Nando (baixo): Bruno, a gente não devia estar aqui.
-Bruno: Eu falei, cara. Eu falei!" autofocus></textarea>
-    <p class="hint">Escreva uma fala por linha, no formato <code>Nome: fala</code>. Linha sem nome é lida pelo Narrador. Texto entre colchetes, como <code>[pausa]</code>, não é lido. Para mudar o jeito de falar, ponha entre parênteses depois do nome: <code>Nando (devagar, baixo): ...</code>. Funciona: devagar, rápido, grave, agudo, baixo, alto, cansado, nervoso, calmo, gritando.</p>
+    <textarea id="texto" placeholder="Narrador: Day 14. Nobody knew what was coming.
+Nando (quiet): Bruno, we shouldn't be here.
+Bruno: I told you, man. I told you!" autofocus></textarea>
+    <p class="hint">Escreva uma fala por linha, no formato <code>Nome: fala</code>. Linha sem nome é lida pelo Narrador. Texto entre colchetes, como <code>[pausa]</code>, não é lido. Para mudar o jeito de falar, ponha entre parênteses depois do nome: <code>Nando (devagar, baixo): ...</code>. Funciona: slowly, fast, deep, high, quiet, loud, tired, nervous, calm, shouting (ou em português: devagar, rápido, grave, agudo, baixo, alto, cansado, nervoso, calmo, gritando).</p>
     <div class="row">
       <button id="go" type="button">Converter em áudio</button>
       <span class="count" id="count"></span>
@@ -106,42 +106,44 @@ const norm = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").t
 // Elenco original. "voice" é uma lista de preferências: vale a primeira que existir.
 const ELENCO = [
   { name: "Narrador", aliases: ["narracao"], voice: ["minha", "narrador"] },
-  { name: "Nando", aliases: [], voice: ["antonio-jovem"] },
-  { name: "Bruno", aliases: [], voice: ["antonio-nervoso"] },
-  { name: "Tavo", aliases: [], voice: ["antonio-debochado"] },
-  { name: "Chefe", aliases: ["rocha", "chefe rocha", "seu rocha"], voice: ["antonio-rouco"] },
-  { name: "Mãe", aliases: ["mae", "dona lucia", "lucia", "mamae"], voice: ["francisca-cansada"] },
-  { name: "Duda", aliases: [], voice: ["thalita-infantil"] },
-  { name: "Sargento Almeida", aliases: ["sargento", "almeida"], voice: ["antonio-serio"] },
-  { name: "Seu Marcos", aliases: ["marcos", "professor marcos"], voice: ["antonio-idoso"] },
-  { name: "Dona Neide", aliases: ["neide", "vizinha"], voice: ["francisca-fofoca"] },
-  { name: "Dr. Renato", aliases: ["renato", "doutor renato", "advogado"], voice: ["antonio"] },
-  { name: "Quitandeira", aliases: ["a quitandeira", "vendedora de pao", "padeira"], voice: ["thalita-vendedora", "thalita"],
+  { name: "Nando", aliases: [], voice: ["guy-jovem"] },
+  { name: "Bruno", aliases: [], voice: ["eric-nervoso"] },
+  { name: "Tavo", aliases: [], voice: ["william-debochado"] },
+  { name: "Chefe", aliases: ["rocha", "chefe rocha", "seu rocha"], voice: ["roger-rouco"] },
+  { name: "Mãe", aliases: ["mae", "dona lucia", "lucia", "mamae"], voice: ["jenny-cansada"] },
+  { name: "Duda", aliases: [], voice: ["ana-infantil"] },
+  { name: "Sargento Almeida", aliases: ["sargento", "almeida"], voice: ["thomas-serio"] },
+  { name: "Seu Marcos", aliases: ["marcos", "professor marcos"], voice: ["ryan-idoso"] },
+  { name: "Dona Neide", aliases: ["neide", "vizinha"], voice: ["aria-fofoca"] },
+  { name: "Dr. Renato", aliases: ["renato", "doutor renato", "advogado"], voice: ["brian"] },
+  { name: "Quitandeira", aliases: ["a quitandeira", "vendedora de pao", "padeira"], voice: ["libby-vendedora"],
     nota: "Vendedora de pão, simpática e falante. Tem farinha nas mãos: é pista falsa, a farinha é só do ofício dela." },
-  { name: "Tropeiro", aliases: ["o tropeiro", "viajante"], voice: ["antonio-viajante", "antonio-debochado"],
+  { name: "Tropeiro", aliases: ["o tropeiro", "viajante"], voice: ["steffan-viajante"],
     nota: "Viajante que chegou da estrada, rústico e cansado. Tem lama nas botas: é pista falsa, a lama é da viagem." },
-  { name: "Boticário", aliases: ["boticario", "o boticario", "dono da botica", "farmaceutico"], voice: ["duarte-calmo", "duarte", "antonio-serio"],
+  { name: "Boticário", aliases: ["boticario", "o boticario", "dono da botica", "farmaceutico"], voice: ["ryan-calmo"],
     nota: "Dono da botica, o farmacêutico da época. Calmo e educado. Tem o dedo vermelho de cera, igual ao selo da bolsa. É o culpado, mas a resposta só sai no próximo vídeo." },
 ];
-const ORDEM_NOVOS = ["antonio", "thalita-vendedora", "antonio-viajante", "duarte-calmo", "francisca", "thalita", "antonio-nervoso", "francisca-cansada", "antonio-debochado",
-  "antonio-serio", "antonio-idoso", "antonio-rouco", "francisca-fofoca", "thalita-infantil", "antonio-jovem"];
+const ORDEM_NOVOS = ["guy", "jenny", "brian", "aria-fofoca", "eric-nervoso", "jenny-cansada", "william-debochado", "thomas-serio",
+  "ryan-idoso", "roger-rouco", "michelle", "sonia", "steffan-viajante", "libby-vendedora", "guy-jovem", "christopher"];
 
 const MODS = {
   devagar: { rate: -15 }, lento: { rate: -15 }, rapido: { rate: 15 }, grave: { pitch: -10 }, agudo: { pitch: 10 },
+  slowly: { rate: -15 }, slow: { rate: -15 }, fast: { rate: 15 }, deep: { pitch: -10 }, high: { pitch: 10 }, quiet: { volume: -35 },
+  loud: { volume: 25 }, shouting: { volume: 30, pitch: 5, rate: 8 }, tired: { rate: -12, pitch: -6 }, nervous: { rate: 10, pitch: 6 }, calm: { rate: -8 },
   baixo: { volume: -35 }, baixinho: { volume: -45 }, alto: { volume: 25 }, gritando: { volume: 30, pitch: 5, rate: 8 },
   cansado: { rate: -12, pitch: -6 }, nervoso: { rate: 10, pitch: 6 }, calmo: { rate: -8 },
 };
 
 const temVoz = (k) => voices.some((v) => v.key === k);
-const escolheVoz = (prefs) => prefs.find(temVoz) || (temVoz("antonio") ? "antonio" : (voices[0] && voices[0].key) || "antonio");
+const escolheVoz = (prefs) => prefs.find(temVoz) || (temVoz("guy") ? "guy" : (voices[0] && voices[0].key) || "antonio");
 
 function elencoPadrao() { return ELENCO.map((c) => ({ name: c.name, aliases: c.aliases.slice(), voice: escolheVoz(c.voice), nota: c.nota || "" })); }
-function salvar() { try { localStorage.setItem("elenco-v2", JSON.stringify(cast)); } catch (e) {} }
+function salvar() { try { localStorage.setItem("elenco-v3", JSON.stringify(cast)); } catch (e) {} }
 function carregar() {
   try {
-    const bruto = JSON.parse(localStorage.getItem("elenco-v2") || localStorage.getItem("elenco-v1") || "null");
+    const bruto = JSON.parse(localStorage.getItem("elenco-v3") || localStorage.getItem("elenco-v2") || localStorage.getItem("elenco-v1") || "null");
     if (Array.isArray(bruto) && bruto.length) {
-      const lista = bruto.map((c) => ({ name: String(c.name || ""), aliases: Array.isArray(c.aliases) ? c.aliases : [], voice: temVoz(c.voice) ? c.voice : escolheVoz(["antonio"]), nota: String(c.nota || "") }));
+      const lista = bruto.map((c) => ({ name: String(c.name || ""), aliases: Array.isArray(c.aliases) ? c.aliases : [], voice: temVoz(c.voice) ? c.voice : escolheVoz((ELENCO.find((o) => norm(o.name) === norm(c.name || "")) || { voice: ["guy"] }).voice), nota: String(c.nota || "") }));
       // personagens novos do elenco original entram sozinhos; os já editados ficam como estão
       for (const o of elencoPadrao()) {
         const ja = lista.find((c) => norm(c.name) === norm(o.name));
@@ -197,7 +199,7 @@ const pareceNome = (s) => {
 };
 function vozNova() {
   const usadas = new Set(cast.map((c) => c.voice));
-  return ORDEM_NOVOS.find((k) => temVoz(k) && !usadas.has(k)) || escolheVoz(["antonio"]);
+  return ORDEM_NOVOS.find((k) => temVoz(k) && !usadas.has(k)) || escolheVoz(["guy"]);
 }
 
 // Lê o roteiro. Com adicionar=true, nomes novos entram no elenco.
@@ -286,7 +288,7 @@ async function ouvir(c, botao) {
   botao.disabled = true; botao.textContent = "…";
   try {
     const nome = c.name.trim() || "personagem";
-    const blob = await pedeAudio(c.voice, `Olá, eu sou ${nome}. Essa é a minha voz no roteiro.`, { rate: 0, pitch: 0, volume: 0 });
+    const blob = await pedeAudio(c.voice, `Hello, I'm ${nome}. This is my voice in the script.`, { rate: 0, pitch: 0, volume: 0 });
     const a = new Audio(URL.createObjectURL(blob));
     await a.play();
     setStatus("");
@@ -341,13 +343,13 @@ $("addChar").onclick = () => {
 $("resetCast").onclick = () => { cast = elencoPadrao(); salvar(); renderCast(); atualizaContagem(); };
 $("limpar").onclick = () => { texto.value = ""; atualizaContagem(); texto.focus(); };
 $("exemplo").onclick = () => {
-  texto.value = `Narrador: Dia 14. Ninguém sabia o que vinha pela frente.
-Nando (baixo): Bruno, a gente não devia estar aqui.
-Bruno (nervoso): Eu falei, cara. Eu falei!
-Tavo: Olha só... o garoto veio mesmo.
-Chefe (devagar): Senta. Eu não gosto de repetir.
+  texto.value = `Narrador: Day 14. Nobody knew what was coming.
+Nando (quiet): Bruno, we shouldn't be here.
+Bruno (nervous): I told you, man. I told you!
+Tavo: Look at that... the kid actually showed up.
+Chefe (slowly): Sit down. I don't like repeating myself.
 [pausa]
-Narrador (calmo): E foi aí que tudo começou a desandar.`;
+Narrador (calm): And that's when everything started to fall apart.`;
   atualizaContagem();
 };
 texto.addEventListener("input", atualizaContagem);
