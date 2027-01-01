@@ -28,10 +28,10 @@ if (API_KEY && process.env.ELEVEN_VOICES) {
 // os presets mudam só tom (pitch) e velocidade (rate) em cima dela.
 const EDGE_BASE = {
   christopher: "en-US-ChristopherNeural", guy: "en-US-GuyNeural", eric: "en-US-EricNeural", roger: "en-US-RogerNeural",
-  steffan: "en-US-SteffanNeural", brian: "en-US-BrianNeural", william: "en-AU-WilliamNeural",
-  ryan: "en-GB-RyanNeural", thomas: "en-GB-ThomasNeural",
+  steffan: "en-US-SteffanNeural", brian: "en-US-BrianNeural", william: "en-AU-WilliamMultilingualNeural",
+  ryan: "en-GB-OliverNeural", thomas: "en-IE-ConnorNeural",
   jenny: "en-US-JennyNeural", aria: "en-US-AriaNeural", michelle: "en-US-MichelleNeural", ana: "en-US-AnaNeural",
-  libby: "en-GB-LibbyNeural", sonia: "en-GB-SoniaNeural",
+  libby: "en-GB-HollieNeural", sonia: "en-IE-EmilyNeural",
 };
 // Reserva quando uma voz falha (a Microsoft às vezes derruba uma voz específica).
 const FALLBACK = {
@@ -53,16 +53,16 @@ const PRESETS = [
   { key: "brian", label: "Brian · normal", group: H, base: "brian", pitch: 0, rate: 0 },
   { key: "william-debochado", label: "William · australiano, debochado e lento", group: H, base: "william", pitch: -3, rate: -8 },
   { key: "roger-rouco", label: "Roger · muito grave e rouco", group: H, base: "roger", pitch: -10, rate: -10 },
-  { key: "thomas-serio", label: "Thomas · britânico, sério e formal", group: H, base: "thomas", pitch: -5, rate: -3 },
-  { key: "ryan-idoso", label: "Ryan · britânico, idoso e calmo", group: H, base: "ryan", pitch: -6, rate: -14 },
-  { key: "ryan-calmo", label: "Ryan · britânico, calmo e calculista", group: H, base: "ryan", pitch: -3, rate: -6 },
+  { key: "thomas-serio", label: "Connor · irlandês, sério e formal", group: H, base: "thomas", pitch: -5, rate: -3 },
+  { key: "ryan-idoso", label: "Oliver · britânico, idoso e calmo", group: H, base: "ryan", pitch: -6, rate: -14 },
+  { key: "ryan-calmo", label: "Oliver · britânico, calmo e calculista", group: H, base: "ryan", pitch: -3, rate: -6 },
   { key: "steffan-viajante", label: "Steffan · viajante cansado e rústico", group: H, base: "steffan", pitch: -7, rate: -7 },
   { key: "jenny", label: "Jenny · normal", group: M, base: "jenny", pitch: 0, rate: 0 },
   { key: "jenny-cansada", label: "Jenny · adulta e cansada", group: M, base: "jenny", pitch: -4, rate: -8 },
   { key: "aria-fofoca", label: "Aria · aguda, rápida e fofoqueira", group: M, base: "aria", pitch: 6, rate: 11 },
-  { key: "libby-vendedora", label: "Libby · vendedora animada e simpática", group: M, base: "libby", pitch: 2, rate: 7 },
+  { key: "libby-vendedora", label: "Hollie · britânica, vendedora animada e simpática", group: M, base: "libby", pitch: 2, rate: 7 },
   { key: "michelle", label: "Michelle · normal", group: M, base: "michelle", pitch: 0, rate: 0 },
-  { key: "sonia", label: "Sonia · britânica, elegante", group: M, base: "sonia", pitch: 0, rate: 0 },
+  { key: "sonia", label: "Emily · irlandesa, elegante", group: M, base: "sonia", pitch: 0, rate: 0 },
   { key: "ana-infantil", label: "Ana · criança", group: M, base: "ana", pitch: 0, rate: 0 },
 ];
 const PRESET_BY_KEY = Object.fromEntries(PRESETS.map((p) => [p.key, p]));
