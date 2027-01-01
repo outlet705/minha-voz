@@ -287,6 +287,7 @@ server.listen(PORT, () => console.log("Rodando na porta " + PORT));
     const lista = await new edgeLib.MsEdgeTTS().getVoices();
     const nomes = new Set(lista.map((v) => v.ShortName || v.Name));
     const faltam = Object.entries(EDGE_BASE).filter(([, n]) => !nomes.has(n)).map(([k, n]) => n);
+    console.log("ING:", lista.filter((v) => /^en-(GB|AU|IE|US)/.test(v.ShortName || v.Name)).map((v) => `${v.ShortName || v.Name}|${v.Gender}`).join(" "));
     console.log(faltam.length ? "VOZES AUSENTES: " + faltam.join(", ") : "Todas as vozes existem (" + Object.keys(EDGE_BASE).length + ")");
   } catch (e) { console.log("conferência de vozes falhou:", e && e.message); }
 })();
